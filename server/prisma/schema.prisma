@@ -1,0 +1,288 @@
+// Cointerview database. Every row belongs to a user, so each person only ever sees their own data.
+// Change this file, then run `npm run db:migrate -- --name what_changed` to create and apply a migration.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  /// Google's stable account id ("sub"). Null for the local user until an admin signs in and takes it over.
+  googleSub    String?   @unique @map("google_sub")
+  name         String?
+  picture      String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastSignInAt DateTime? @map("last_sign_in_at")
+
+  profile    Profile?
+  stories    Story[]
+  repos      Repo[]
+  companies  Company[]
+  documents  CompanyDocument[]
+  interviews Interview[]
+  sessions   Session[]
+  calendar   CalendarConnection?
+
+  @@map("users")
+}
+
+/// A signed-in browser. The cookie holds a random token; only its SHA-256 hash is stored here, so a database
+/// leak can't be used to sign in. Expires after 30 days without use.
+model Session {
+  /// sha256(token), hex
+  id         String   @id
+  userId     String   @map("user_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  expiresAt  DateTime @map("expires_at")
+  userAgent  String?  @map("user_agent")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// A user's Google Calendar connection. The refresh token is encrypted (AES-256-GCM, key in TOKEN_ENCRYPTION_KEY).
+model CalendarConnection {
+  userId          String                   @id @map("user_id") @db.Uuid
+  googleEmail     String                   @map("google_email")
+  refreshTokenEnc String                   @map("refresh_token_enc")
+  scope           String
+  /// Which calendar to read and write. "primary" = the account's main calendar.
+  calendarId      String                   @default("primary") @map("calendar_id")
+  status          CalendarConnectionStatus @default(CONNECTED)
+  lastError       String?                  @map("last_error")
+  connectedAt     DateTime                 @default(now()) @map("connected_at")
+  lastSyncedAt    DateTime?                @map("last_synced_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("calendar_connections")
+}
+
+/// Resume as text. The uploaded file itself is never stored.
+model Profile {
+  userId          String    @id @map("user_id") @db.Uuid
+  resumeText      String?   @map("resume_text")
+  resumeFileName  String?   @map("resume_file_name")
+  resumeUpdatedAt DateTime? @map("resume_updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+/// An answer to a get-to-know-you question (questionId refers to server/questions.json; null = your own question).
+model Story {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  questionId String?  @map("question_id")
+  question   String   @default("")
+  answer     String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("stories")
+}
+
+model Repo {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  /// What the user typed: a folder path or a git URL
+  input     String
+  name      String
+  source    RepoSource
+  status    RepoStatus @default(QUEUED)
+  /// Why the last scan failed (status FAILED)
+  error     String?
+  /// Where the files are on the server (the folder itself, or our clone)
+  dir       String?
+  stats     Json?
+  brief     String?
+  addedAt   DateTime   @default(now()) @map("added_at")
+  scannedAt DateTime?  @map("scanned_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, addedAt])
+  @@map("repos")
+}
+
+/// A card on the Pipeline: one company + the role you're interviewing for.
+model Company {
+  id          String             @id @default(uuid()) @db.Uuid
+  userId      String             @map("user_id") @db.Uuid
+  name        String
+  /// While open: the current column. Once closed: how far you got.
+  stage       PipelineStage      @default(APPLIED)
+  /// OPEN cards are on the Pipeline; CLOSED ones only show in History.
+  status      OpportunityStatus  @default(OPEN)
+  /// When the card last moved to another stage (or was added). With interview dates, decides when to suggest closing it.
+  stageChangedAt DateTime        @default(now()) @map("stage_changed_at")
+  /// "Keep open": don't suggest closing the card again before this time.
+  nudgeSnoozedUntil DateTime?    @map("nudge_snoozed_until")
+  closedAt    DateTime?          @map("closed_at")
+  closeOutcome CloseOutcome?     @map("close_outcome")
+  /// What happened, feedback, what you'd do differently.
+  closeNotes  String             @default("") @map("close_notes")
+  notes       String             @default("")
+  /// The job posting: { provider, board, jobId, title, url, location, department, description }
+  job         Json?
+  /// "What to highlight": { text, generatedAt, inputHash }
+  highlights  Json?
+  /// Company summary written by Claude: { text, generatedAt }
+  brief       Json?
+  briefStatus CompanyBriefStatus @default(NOT_STARTED) @map("brief_status")
+  briefError  String?            @map("brief_error")
+  sortOrder   Float              @default(0) @map("sort_order")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents  CompanyDocument[]
+  interviews Interview[]
+
+  @@index([userId])
+  @@map("companies")
+}
+
+/// Prep material the company sent ("what to expect", questions to prepare for), stored as text.
+model CompanyDocument {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  name      String
+  text      String
+  addedAt   DateTime @default(now()) @map("added_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, addedAt])
+  @@map("company_documents")
+}
+
+/// A scheduled interview (shown on the Calendar).
+model Interview {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @map("user_id") @db.Uuid
+  companyId        String            @map("company_id") @db.Uuid
+  startAt          DateTime          @map("start_at")
+  durationMin      Int               @default(45) @map("duration_min")
+  round            String            @default("")
+  interviewers     String            @default("")
+  link             String            @default("")
+  notes            String            @default("")
+  /// The Google Calendar event this round is linked to (imported from, or added to, the user's calendar).
+  googleEventId    String?           @map("google_event_id")
+  googleCalendarId String?           @map("google_calendar_id")
+  calendarState    CalendarLinkState @default(NOT_LINKED) @map("calendar_state")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, googleEventId])
+  @@index([userId, startAt])
+  @@map("interviews")
+}
+
+// ---------- states ----------
+
+/// Where a repo's files come from.
+enum RepoSource {
+  LOCAL_FOLDER /// a folder on the server's own disk (only allowed when running locally)
+  GIT_URL /// cloned from a git URL into data/repos/
+
+  @@map("repo_source")
+}
+
+/// Where a repo scan is. QUEUED → CLONING (URLs only) → READING_FILES → WRITING_BRIEF → READY, or FAILED.
+enum RepoStatus {
+  QUEUED
+  CLONING
+  READING_FILES
+  WRITING_BRIEF
+  READY
+  FAILED
+
+  @@map("repo_status")
+}
+
+/// Pipeline columns, in order.
+enum PipelineStage {
+  APPLIED
+  RECRUITER_SCREEN
+  HIRING_MANAGER
+  TECHNICAL
+  ONSITE
+  OFFER
+  /// Legacy column from before "Close opportunity" (see OpportunityStatus). No longer offered; such cards were
+  /// closed by migration with their furthest stage unknown.
+  CLOSED
+
+  @@map("pipeline_stage")
+}
+
+/// Whether a card is still in play.
+enum OpportunityStatus {
+  OPEN
+  CLOSED
+
+  @@map("opportunity_status")
+}
+
+/// How a closed opportunity ended.
+enum CloseOutcome {
+  REJECTED
+  NO_RESPONSE
+  WITHDREW
+  OFFER_DECLINED
+  OFFER_ACCEPTED
+  OTHER
+
+  @@map("close_outcome")
+}
+
+/// Whether a user's Google Calendar connection works.
+enum CalendarConnectionStatus {
+  CONNECTED
+  /// Google rejected the stored token (revoked, expired or password changed): the user must connect again.
+  NEEDS_RECONNECT
+
+  @@map("calendar_connection_status")
+}
+
+/// A round's link to a Google Calendar event.
+enum CalendarLinkState {
+  NOT_LINKED
+  LINKED
+  /// The event was cancelled or deleted in Google Calendar; the round is kept so nothing is lost.
+  CANCELLED_IN_GOOGLE
+
+  @@map("calendar_link_state")
+}
+
+/// Where a company card's summary is.
+enum CompanyBriefStatus {
+  NOT_STARTED
+  WRITING
+  READY
+  FAILED
+
+  @@map("company_brief_status")
+}

@@ -1,0 +1,51 @@
+{
+  "name": "cointerview",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interview tracking and prep: profile, pipeline, calendar, company summaries and per-job highlights with Claude.",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch server/src/index.ts",
+    "dev:client": "vite --config client/vite.config.js",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build --config client/vite.config.js",
+    "build:server": "tsc -p server",
+    "start": "NODE_ENV=production node server/dist/src/index.js",
+    "typecheck": "tsc -p server --noEmit",
+    "postinstall": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "db:import": "tsx server/scripts/import-json.ts",
+    "db:copy-user": "tsx server/scripts/copy-user.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/oauth2": "^8.3.2",
+    "@fastify/static": "^11.0.0",
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "fastify": "^5.12.8",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "unpdf": "^2.2.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.2.0",
+    "prisma": "^7.10.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^7.0.0"
+  }
+}

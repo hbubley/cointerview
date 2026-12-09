@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+/* Colors and shapes. Use them as utilities: bg-panel, text-muted, border-line, rounded-panel… */
+@theme {
+  --color-bg: #0f1115;
+  --color-panel: #171a21;
+  --color-panel-2: #1e222b;
+  --color-line: #2a2f3a;
+  --color-line-strong: #3d4452;
+  --color-fg: #e7e9ee;
+  --color-muted: #8b93a3;
+  --color-accent: #7bd88f;
+  --color-accent-ink: #0d2614;
+  --color-accent-soft: #18221b;
+  --color-them: #9ab8ff;
+  --color-them-soft: #22314a;
+  --color-danger: #ff7b7b;
+  --color-danger-soft: #2a1515;
+  --radius-panel: 10px;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-bg font-sans text-[14px] text-fg;
+  }
+  h1, h2, h3, h4 {
+    @apply font-bold;
+  }
+  a {
+    @apply text-accent;
+  }
+  button:not(:disabled), summary {
+    @apply cursor-pointer;
+  }
+  code {
+    @apply rounded bg-panel-2 px-1.25 py-px;
+  }
+  /* Text fields. Utilities on an element override these. */
+  :where(input:not([type='checkbox'], [type='radio']), select, textarea) {
+    @apply rounded-lg border border-line bg-panel-2 px-2.5 py-2 outline-none focus:border-accent;
+  }
+  textarea {
+    @apply w-full resize-y font-mono text-[12.5px];
+  }
+}
+
+/* The few pieces used all over the app. Everything else is utilities in the components. */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-panel-2 px-3.5 py-1.75 text-fg no-underline disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent font-semibold text-accent-ink;
+  }
+  .btn-ghost {
+    @apply bg-transparent;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1 text-[12.5px];
+  }
+  .icon-btn {
+    @apply rounded-md px-2 py-0.5 text-lg text-muted hover:bg-panel-2 hover:text-fg;
+  }
+  .link {
+    @apply text-left text-accent;
+  }
+  .pill {
+    @apply rounded-full bg-panel-2 px-2 py-0.5 text-xs font-normal text-muted;
+  }
+  .hint {
+    @apply text-[12.5px] leading-[1.45] text-muted;
+  }
+  .error {
+    @apply text-[13px] text-danger;
+  }
+  .panel {
+    @apply flex flex-col rounded-panel border border-line bg-panel;
+  }
+  .panel-head {
+    @apply flex items-center justify-between gap-2.5 border-b border-line px-3.5 py-2.5;
+    & h2 {
+      @apply text-[13px] tracking-[0.06em] text-muted uppercase;
+    }
+  }
+  /* A titled section inside a popup. */
+  .card {
+    @apply flex flex-col gap-1.5 rounded-lg border border-line p-3;
+    & h4 {
+      @apply text-xs tracking-[0.06em] text-muted uppercase;
+    }
+  }
+  /* Long plain text: job descriptions, documents, notes. */
+  .pre-text {
+    @apply mt-1 max-h-80 overflow-auto rounded-md bg-panel-2 p-2.5 font-sans text-[13px] leading-normal whitespace-pre-wrap;
+  }
+  .tech-chip {
+    @apply rounded-full border border-line bg-panel-2 px-1.75 py-px text-[11.5px];
+  }
+}

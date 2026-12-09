@@ -1,0 +1,12 @@
+node_modules
+client/dist
+.env
+.DS_Store
+# your prep, job search data (companies, interviews) and cloned repos
+data/
+
+# compiled server and generated Prisma client
+server/dist/
+server/src/generated/
+.neon
+.env.local
